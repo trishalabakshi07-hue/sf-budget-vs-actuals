@@ -1,0 +1,68 @@
+version: 2
+
+models:
+  - name: dim_organization
+    description: >
+      Organization hierarchy: Organization Group -> Department -> Program. One row per
+      distinct code path seen in EITHER dataset. Renamed codes show their most recent name.
+    columns:
+      - name: organization_key
+        data_tests: [unique, not_null]
+      - name: department_code
+        data_tests: [not_null]
+      - name: department_name
+        data_tests: [not_null]
+
+  - name: dim_account
+    description: Account hierarchy - Character -> Object -> Sub-object.
+    columns:
+      - name: account_key
+        data_tests: [unique, not_null]
+
+  - name: dim_fund
+    description: Fund hierarchy - Fund Type -> Fund -> Fund Category.
+    columns:
+      - name: fund_key
+        data_tests: [unique, not_null]
+
+  - name: fct_budget_vs_actuals
+    description: >
+      Budget vs actuals at the lowest shared grain: fiscal year x revenue/spending x
+      program x sub-object x fund category. Missing side = 0. variance_amount = actual - budget.
+    columns:
+      - name: budget_vs_actuals_key
+        data_tests: [unique, not_null]
+      - name: revenue_or_spending
+        data_tests:
+          - accepted_values: {arguments: {values: ['Spending', 'Revenue']}}
+      - name: budget_scope
+        description: "Annual operating | Projects, grants and other (multi-year or not annually budgeted) | Debt service | Transfers and reserves | Outside annual budget (trust/agency funds, related agencies). Rules live in dbt_project.yml vars. Use Annual operating for over/under-budget questions."
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: ['Annual operating', 'Projects, grants and other', 'Debt service', 'Transfers and reserves', 'Outside annual budget']}}
+      - name: organization_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_organization'), field: organization_key}}
+      - name: account_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_account'), field: account_key}}
+      - name: fund_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_fund'), field: fund_key}}
+      - name: pct_of_budget_used
+        description: actual / budget. NULL when budget is 0 (unbudgeted activity), never divide-by-zero.
+
+  - name: mart_department_budget_vs_actuals
+    description: One row per fiscal year x department x revenue/spending. Feeds the dashboard and the public view.
+
+  - name: rpt_spending_variance_latest_complete_fy
+    description: Departments ranked by spending variance in the most recent complete fiscal year.
+
+  - name: mart_budget_vs_actuals_detail
+    description: "Fact joined to all three hierarchies. Full detail. On Snowflake, set the apply_policies var to true and a post-hook re-attaches the department row access policy after each rebuild."
+    columns:
+      - name: budget_vs_actuals_key
+        data_tests: [unique, not_null]

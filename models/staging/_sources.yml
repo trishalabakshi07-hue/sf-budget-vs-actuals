@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Raw copies of the City financial system extracts, loaded as-is (all text).
+      Public mirrors on DataSF: Budget (xdgd-c79v) and Spending and Revenue (bpnb-jwfb).
+    schema: raw
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 2, period: day}
+        error_after: {count: 4, period: day}
+    tables:
+      - name: budget
+        description: Budgeted amounts by fiscal year and chartfield (one row per budget line).
+      - name: spending_and_revenue
+        description: Actual spending and revenue by fiscal year and chartfield (many rows per chartfield).

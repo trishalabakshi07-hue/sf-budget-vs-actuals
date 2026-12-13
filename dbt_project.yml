@@ -1,0 +1,41 @@
+name: sf_budget_vs_actuals
+version: "1.0.0"
+config-version: 2
+profile: sf_bva
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+analysis-paths: ["analyses"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Fiscal years are named by the calendar year they END in (FY2026 = Jul 2025 - Jun 2026).
+  # Keep the most recent N fiscal years (the brief allows 3-5).
+  fiscal_years_to_keep: 5
+  # Budget scope rules (reviewed with finance; codes, not names, so renames don't break them).
+  # Fund types that are not part of the City's annual appropriation (trust and agency funds).
+  outside_budget_fund_types: ['PSN_OTHR_EMP_BEN', 'INVEST_TRST_FUND', 'PVT_PURPS_TRST', 'AGNCY_FUNDS']
+  # Characters that move money between funds or park reserves; not spending or earning.
+  transfer_and_reserve_characters: ['ELS', 'ELU', 'GEN_FUND_SUB', 'INTRAFD_TFR_IN', 'INTRA_TFR_OUT',
+                                    'OPER_TFR_IN', 'OPER_TFR_OUT', 'TFR_IN_CAP_EXP', 'TFR_OUT_CAP_EXP',
+                                    'UNAPP_FD_BAL', 'UNAP_REV_DESIG', 'UNAP_REV_RET']
+  # Debt service: budgeted directly by some departments, as a transfer to a debt fund by others.
+  debt_service_characters: ['DEBT_SERVICE']
+  # Fund categories appropriated year by year (1 = Operating).
+  annual_fund_categories: ['1']
+  # Variance tolerance (dollars) for the raw-to-model tie-out tests.
+  tie_out_tolerance: 0.01
+
+models:
+  sf_budget_vs_actuals:
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: view
+      +schema: intermediate
+    marts:
+      +materialized: table
+      +schema: marts

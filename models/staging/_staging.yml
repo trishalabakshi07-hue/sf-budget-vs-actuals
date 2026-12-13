@@ -1,0 +1,31 @@
+version: 2
+
+models:
+  - name: stg_budget
+    description: Budget lines, typed and cleaned. Blank codes become 'UNASSIGNED' so no dollars drop out.
+    columns:
+      - name: fiscal_year
+        description: Fiscal year, named for the year it ends (FY2026 = Jul 2025 - Jun 2026).
+        data_tests: [not_null]
+      - name: revenue_or_spending
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: ['Spending', 'Revenue']}}
+      - name: department_code
+        data_tests: [not_null]
+      - name: budget_amount
+        data_tests: [not_null]
+
+  - name: stg_actuals
+    description: Actual spending and revenue lines, typed and cleaned with the same rules as stg_budget.
+    columns:
+      - name: fiscal_year
+        data_tests: [not_null]
+      - name: revenue_or_spending
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: ['Spending', 'Revenue']}}
+      - name: department_code
+        data_tests: [not_null]
+      - name: actual_amount
+        data_tests: [not_null]

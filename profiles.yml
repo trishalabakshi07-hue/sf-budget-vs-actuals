@@ -1,0 +1,20 @@
+sf_bva:
+  target: duckdb
+  outputs:
+    # Local development / CI: runs anywhere, no account needed.
+    duckdb:
+      type: duckdb
+      path: sf_bva.duckdb
+      threads: 4
+
+    # Production target. Fill in via environment variables; never commit secrets.
+    snowflake:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
+      role: TRANSFORMER
+      warehouse: TRANSFORM_XS_WH
+      database: FINANCE
+      schema: dev_{{ env_var('USER', 'dbt') }}
+      threads: 8
