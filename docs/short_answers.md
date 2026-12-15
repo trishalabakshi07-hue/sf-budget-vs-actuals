@@ -6,7 +6,7 @@ The source has no reliable change flag, so `data_as_of` alone can't be trusted t
 
 **Loading only what changed: what runs today (implemented in `orchestration/`)**
 - A daily Airflow DAG (`orchestration/dags/sf_budget_vs_actuals.py`) pulls the **in-scope window** of fiscal years (the 5 years the models use) from DataSF into a dated S3 folder, so every load is kept and can be replayed.
-- It `COPY`s the files into separate `*_load` tables, **checks** them (minimum row count, no missing fiscal year or revenue/spending, `data_as_of` within 14 days), and only then **swaps** them into `RAW` with `ALTER TABLE ... SWAP WITH`, which is atomic.
+- It `COPY`s the files into separate `*_load` tables, **checks** them (minimum row count, no missing fiscal year or revenue/spending, `data_as_of` within 14 days), and only after **both** pass **swaps** both into `RAW` with `ALTER TABLE ... SWAP WITH`. Each swap is atomic, and RAW always holds budget and actuals from the same run.
 - Because the whole window is replaced, **deletes and in-place edits are always picked up**: a deleted row is simply absent from the new copy, and an edited row arrives with its new values, whatever its timestamp says.
 - **Renamed codes** need no special handling. Facts join on *codes*, never names, and each dimension shows a code's most recent name (`hierarchy_dimension` macro). The `assert_one_name_per_code` test fails if a code ever carries two names in the same year.
 - **Why full-window replacement:** about 330k rows reload in seconds on an XS warehouse, so it's the simplest design that is fully correct at this volume.
@@ -24,9 +24,9 @@ The source has no reliable change flag, so `data_as_of` alone can't be trusted t
 - *Implemented:*
   - **Load checks before the swap**: a bad or stale file fails the DAG and never replaces the data users see. This is the main safeguard.
   - **dbt source freshness**: warns if raw data is more than 2 days old, errors after 4.
-  - **46 dbt tests** on every run, including the tie-out to raw. A failing test fails the run and skips every model downstream of it.
-  - **Retries, then an alert**: each task retries twice, then calls `notify_failure`, the single place to connect Slack or email.
-- *To add:* anomaly checks (a department's total moving more than X% day over day in a *closed* year, or a jump in the Unassigned bucket), and a "data as of" date on the dashboard. To guarantee the marts never show a partly failed build, build them in a separate schema and swap only after all tests pass (write-audit-publish).
+  - **35 dbt tests** on every run, including the tie-out to raw. A failing test fails the run and skips every model downstream of it.
+  - **Retries, then an alert hook**: each task retries twice, then calls `notify_failure`. Today it only logs the error; connecting it to Slack or email is a one-line change.
+- *To add:* anomaly checks (a department's total moving more than X% day over day in a *closed* year, or a jump in the Unassigned bucket), and a "data as of" date on the dashboard. **Write-audit-publish** for the marts: a failing dbt test today skips the downstream models, but models already rebuilt in that run stay rebuilt. Building into a candidate schema, testing it, and swapping it in only if every test passes means the live marts never show a partly failed build (details in `orchestration/README.md`).
 
 ## 3. Access and governance
 
@@ -57,7 +57,7 @@ Roles are layered: each role inherits the one below it. They are **granted to id
 
 ## Optional: moving a teammate's change safely from development to production
 
-- **Separate environments, same code.** Three dbt targets: `dev` (each developer builds into their own schema, e.g. `DEV_TRISHA`), `ci`, and `prod`. Each has its own Snowflake role. Only the prod job's service user can write to the prod schemas, so nobody can change production by hand.
+- **Separate environments, same code.** *Implemented:* a `dev` target in `profiles.yml` builds into each developer's own schemas (`DEV_<user>_STAGING`, `DEV_<user>_MARTS`, …), while the `snowflake` (production) target writes to `STAGING`, `INTERMEDIATE` and `MARTS`; `macros/generate_schema_name.sql` enforces the split, so a developer's build can never overwrite production. *Next step:* a separate CI target and Snowflake role, and only the prod job's service user allowed to write to the prod schemas.
 - **Every change is a pull request.** The teammate works on a branch and opens a PR on GitHub.
 - **CI runs automatically on the PR.** It runs `dbt build` (models plus all tests, including the tie-out) against a throwaway CI schema. With `--select state:modified+ --defer`, it rebuilds only the changed models and everything downstream of them, reading unchanged models from production, so CI stays fast and cheap. A failing test blocks the merge.
 - **Review.** A second person reviews the SQL and the CI result. For anything that changes reported numbers, the PR description includes a before/after comparison of department totals.

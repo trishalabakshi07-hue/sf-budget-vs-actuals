@@ -1,0 +1,7 @@
+# Pinned versions of the dbt project's dependencies.
+# dbt-core and dbt-snowflake are the versions the Snowflake build ran with.
+dbt-core==1.11.17
+dbt-snowflake==1.11.6
+# Local / CI runs without a Snowflake account:
+dbt-duckdb==1.11.1
+duckdb>=1.1,<2

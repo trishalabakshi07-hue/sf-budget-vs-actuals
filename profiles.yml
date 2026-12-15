@@ -7,7 +7,20 @@ sf_bva:
       path: sf_bva.duckdb
       threads: 4
 
-    # Production target. Fill in via environment variables; never commit secrets.
+    # Development: each developer's own schemas (DEV_<user>_STAGING, DEV_<user>_MARTS, ...).
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
+      role: TRANSFORMER
+      warehouse: TRANSFORM_XS_WH
+      database: FINANCE
+      schema: dev_{{ env_var('USER', 'dbt') }}
+      threads: 8
+
+    # Production: clean schema names STAGING, INTERMEDIATE, MARTS. Run by the scheduled job.
+    # Fill in via environment variables; never commit secrets.
     snowflake:
       type: snowflake
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"

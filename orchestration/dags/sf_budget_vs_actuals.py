@@ -1,9 +1,9 @@
 """
 Daily refresh of the SF Budget vs. Actuals data product.
 
-    extract (DataSF -> S3)  ->  load (S3 -> Snowflake staging tables)
-        ->  check the load  ->  swap into RAW (atomic)
-        ->  dbt source freshness  ->  dbt build (models + 46 tests)
+    extract (DataSF -> S3)  ->  load (S3 -> *_load tables)  ->  check each load
+        ->  publish: swap BOTH tables into RAW, only after both checks pass
+        ->  dbt source freshness  ->  dbt build (11 models + 35 tests)
 
 Design notes
 * Each run lands files in a dated S3 folder (citydata/<run date>/), so every
@@ -11,11 +11,15 @@ Design notes
   file it has already seen.
 * The source has no reliable change flag, so each run reloads the full window
   of fiscal years that can still change. Data is loaded into *_load tables,
-  checked, then swapped into RAW in one atomic statement: dashboards never see
-  a half-loaded table, and a bad file never replaces good data.
-* dbt runs only after the checks pass. If any dbt test fails, the marts are not
-  rebuilt downstream of the failure and yesterday's numbers stay up.
-* Any task failure retries twice, then alerts (see notify_failure).
+  checked, then swapped into RAW. Each swap is atomic, and both happen in one
+  task after both checks pass, so a bad file never replaces good data and the
+  two tables are always from the same run.
+* dbt runs only after publishing. A failing dbt test skips the models downstream
+  of it, but models already rebuilt in that run stay rebuilt. Production would
+  use write-audit-publish: build into a separate schema, run every test, then
+  swap the schema in only if all pass (see orchestration/README.md).
+* Any task failure retries twice, then calls notify_failure, which today only
+  logs the error; wiring it to Slack or email is a one-line change there.
 """
 from __future__ import annotations
 
@@ -130,19 +134,23 @@ def sf_budget_vs_actuals():
                 """,
             )
 
-            swap = SQLExecuteQueryOperator(
-                task_id="swap_into_raw",
-                conn_id=SNOWFLAKE_CONN,
-                split_statements=True,
-                sql=f"""
-                    alter table finance.raw.{table} swap with finance.raw.{table}_load;
-                    drop table if exists finance.raw.{table}_load;
-                """,
-            )
-
-            landed >> load >> check >> swap
+            landed >> load >> check
 
         refreshes.append(refresh())
+
+    # Publish both tables together, and only after BOTH have loaded and passed their checks,
+    # so RAW never holds a new budget next to old actuals (or the reverse).
+    publish = SQLExecuteQueryOperator(
+        task_id="publish_raw",
+        conn_id=SNOWFLAKE_CONN,
+        split_statements=True,
+        sql="""
+            alter table finance.raw.budget               swap with finance.raw.budget_load;
+            alter table finance.raw.spending_and_revenue swap with finance.raw.spending_and_revenue_load;
+            drop table if exists finance.raw.budget_load;
+            drop table if exists finance.raw.spending_and_revenue_load;
+        """,
+    )
 
     dbt_env = {"DBT_PROFILES_DIR": DBT_DIR, "DBT_SEND_ANONYMOUS_USAGE_STATS": "False"}
 
@@ -163,8 +171,8 @@ def sf_budget_vs_actuals():
         append_env=True,
     )
 
-    # both datasets must be loaded and checked before dbt runs
-    refreshes >> freshness >> build
+    # both datasets must be loaded and checked before anything is published or rebuilt
+    refreshes >> publish >> freshness >> build
 
 
 sf_budget_vs_actuals()

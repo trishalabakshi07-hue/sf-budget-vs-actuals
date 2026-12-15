@@ -5,7 +5,7 @@ The data product behind a Budget vs. Actuals dashboard. For every department and
 ## Run it
 
 ```bash
-pip install dbt-duckdb            # or dbt-snowflake
+pip install -r requirements.txt  # pinned dbt-core, dbt-snowflake, dbt-duckdb
 # Put the two DataSF CSVs in data/raw/ as budget.csv and spending_and_revenue.csv.
 # Download them from the API endpoint so the header row uses field names (fiscal_year, ...),
 # not display names ("Fiscal Year", ...), and raise the default 1,000-row limit:
@@ -14,7 +14,9 @@ pip install dbt-duckdb            # or dbt-snowflake
 # (or: python scripts/make_sample_data.py   for a synthetic sample with the same shape)
 python scripts/load_raw.py
 dbt build --profiles-dir .                       # local DuckDB
-dbt build --profiles-dir . --target snowflake    # Snowflake (set SNOWFLAKE_* env vars, run snowflake/01_setup_and_load.sql first, then snowflake/02_governance.sql after the build)
+dbt build --profiles-dir . --target dev          # Snowflake, your own DEV_<user>_* schemas (set SNOWFLAKE_* env vars)
+dbt build --profiles-dir . --target snowflake --vars '{apply_policies: true}'   # Snowflake production schemas
+# First time on Snowflake: run snowflake/01_setup_and_load.sql before the first build, and snowflake/02_governance.sql after it.
 ```
 
 ## Layers
@@ -42,7 +44,9 @@ dbt build --profiles-dir . --target snowflake    # Snowflake (set SNOWFLAKE_* en
 - **The current FY** comes from the latest `data_as_of` in the source, not the system clock. `is_fiscal_year_complete` flags partial years.
 - **Snowflake portability:** the SQL avoids adapter-specific functions. Reserved column names (`"CHARACTER"`, `"OBJECT"`) are quoted.
 
-## Tests (46, all passing on the real DataSF extract, FY2023–FY2027 in scope)
+## Tests (35, all passing on the real DataSF extract, FY2023–FY2027 in scope)
+
+`dbt build` reports PASS=46 because it counts the 11 models it builds as well as the 35 tests.
 
 - **`assert_totals_tie_to_raw`**: budget and actual totals in the fact table and the department mart match the raw tables to the cent, per fiscal year and spending/revenue. Raw totals are computed independently of the staging logic. I checked that this test fails when one department-year of actuals is removed.
 - `assert_no_rows_lost_in_staging`, `assert_variance_math`, `assert_one_name_per_code` (the dimension naming rule holds), plus unique, not-null, accepted-values and relationship tests on every key.

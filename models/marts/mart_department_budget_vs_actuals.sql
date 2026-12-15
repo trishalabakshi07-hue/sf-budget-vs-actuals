@@ -1,3 +1,8 @@
+{#- Re-grant consumer access on every rebuild (CREATE OR REPLACE drops grants).
+    Production Snowflake only: dev schemas and DuckDB get no consumer grants. -#}
+{%- set consumer_grants = {'select': ['DEPT_FINANCE']} if target.name == 'snowflake' else {} -%}
+{{ config(grants=consumer_grants) }}
+
 -- Dashboard-ready rollup: one row per fiscal year x department x revenue/spending x budget scope.
 -- This is the "department-level totals" layer (also the safe public grain).
 

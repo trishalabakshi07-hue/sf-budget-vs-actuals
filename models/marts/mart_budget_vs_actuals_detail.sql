@@ -1,8 +1,11 @@
+{#- Re-grant consumer access on every rebuild (CREATE OR REPLACE drops grants).
+    Production Snowflake only: dev schemas and DuckDB get no consumer grants. -#}
+{%- set consumer_grants = {'select': ['DEPT_FINANCE']} if target.name == 'snowflake' else {} -%}
 {%- set hooks = [] -%}
-{%- if target.type == 'snowflake' and var('apply_policies', false) -%}
+{%- if target.name == 'snowflake' and var('apply_policies', false) -%}
   {%- do hooks.append("alter table {{ this }} add row access policy finance.governance.rap_department on (department_code)") -%}
 {%- endif -%}
-{{ config(post_hook=hooks) }}
+{{ config(post_hook=hooks, grants=consumer_grants) }}
 
 -- Wide, dashboard-friendly detail: the fact joined to all three hierarchies.
 -- Carries department_code on every row so a Snowflake row access policy can
