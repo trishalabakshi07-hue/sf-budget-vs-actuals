@@ -6,3 +6,6 @@ dbt_packages/
 .venv/
 data/raw/*.csv
 .DS_Store
+orchestration/.env
+orchestration/.astro/
+orchestration/include/dbt/

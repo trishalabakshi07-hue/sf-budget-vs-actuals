@@ -32,7 +32,7 @@ dbt build --profiles-dir . --target snowflake    # Snowflake (set SNOWFLAKE_* en
 
 ## Key decisions
 
-- **Grain:** the lowest level that budget and actuals share. Actuals are aggregated to that level **before** being combined with budget, so nothing is double counted. A full outer join keeps budget-only and actual-only lines.
+- **Grain:** the lowest level that budget and actuals share. Actuals are aggregated to that level **before** being combined with budget, so nothing is double counted. Stacking both datasets (`union all`) and then summing to the grain has the effect of a full outer join: budget-only and actual-only lines both survive, with the missing side as 0.
 - **Blank codes become `UNASSIGNED`, not NULL.** Every dollar stays visible and is included in the totals.
 - **Renames:** facts join on codes. Each dimension shows a code's most recent name, so history rolls up under today's name.
 - **Dimension keys** are built from the full code path (group|dept|program), because a leaf code may not be unique across parents.
@@ -42,15 +42,17 @@ dbt build --profiles-dir . --target snowflake    # Snowflake (set SNOWFLAKE_* en
 - **The current FY** comes from the latest `data_as_of` in the source, not the system clock. `is_fiscal_year_complete` flags partial years.
 - **Snowflake portability:** the SQL avoids adapter-specific functions. Reserved column names (`"CHARACTER"`, `"OBJECT"`) are quoted.
 
-## Tests (45, all passing on the real DataSF extract, FY2022–FY2027)
+## Tests (46, all passing on the real DataSF extract, FY2023–FY2027 in scope)
 
 - **`assert_totals_tie_to_raw`**: budget and actual totals in the fact table and the department mart match the raw tables to the cent, per fiscal year and spending/revenue. Raw totals are computed independently of the staging logic. I checked that this test fails when one department-year of actuals is removed.
-- `assert_no_rows_lost_in_staging`, `assert_variance_math`, plus unique, not-null, accepted-values and relationship tests on every key.
+- `assert_no_rows_lost_in_staging`, `assert_variance_math`, `assert_one_name_per_code` (the dimension naming rule holds), plus unique, not-null, accepted-values and relationship tests on every key.
 - Source freshness thresholds are set on raw.
 
 ## Docs
 
 - `docs/for_finance_managers.md`: the pipeline explained for a non-technical finance manager
-- `docs/short_answers.md`: Sections 2–4 (incremental loads, governance, migration)
+- `docs/short_answers.md`: Sections 2–4 (incremental loads, governance, migration) and the optional dev-to-production process
 - `snowflake/01_setup_and_load.sql`: warehouse, database, raw tables, stage and COPY load
+- `snowflake/03_airflow_loader.sql`: the LOADER role the Airflow pipeline uses
+- `orchestration/`: Airflow DAG for the daily refresh (DataSF → S3 → Snowflake → checks → dbt build), see its README
 - `snowflake/02_governance.sql`: roles, row access policy, secure public view, PII masking (run after dbt)

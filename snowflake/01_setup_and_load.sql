@@ -24,7 +24,8 @@ grant usage on warehouse transform_xs_wh to role transformer;
 grant usage, create schema on database finance to role transformer;
 grant usage on schema finance.raw to role transformer;
 grant select on future tables in schema finance.raw to role transformer;
-grant role transformer to user identifier(current_user());
+set my_user = current_user();
+grant role transformer to user identifier($my_user);
 
 use warehouse transform_xs_wh;
 use schema finance.raw;
@@ -59,7 +60,8 @@ create or replace table finance.raw.spending_and_revenue (
 -- ---------- Stage + file format ----------
 create or replace file format finance.raw.csv_header
     type = csv parse_header = true field_optionally_enclosed_by = '"'
-    empty_field_as_null = false trim_space = false;
+    empty_field_as_null = false trim_space = false
+    error_on_column_count_mismatch = false;   -- tables have one extra column (_loaded_at)
 create stage if not exists finance.raw.datasf_stage file_format = finance.raw.csv_header;
 
 -- Upload the two CSVs to @finance.raw.datasf_stage
